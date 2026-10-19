@@ -1,26 +1,68 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+:root[data-ui="dark"] {
+  --glass-bg: rgba(14, 16, 22, var(--glass-a, 0.62));
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --text: #f5f6f8;
+  --text-muted: #b9bdc7;
+  --page-bg: #0e1016;
+  --accent: #5b8cff;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root[data-ui="light"] {
+  --glass-bg: rgba(255, 255, 255, var(--glass-a, 0.66));
+  --glass-border: rgba(0, 0, 0, 0.08);
+  --text: #14161a;
+  --text-muted: #4a4f59;
+  --page-bg: #eef0f4;
+  --accent: #3b63e0;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+.glass {
+  background: var(--glass-bg);
+  color: var(--text);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .glass {
+    --glass-a: 0.92;
   }
 }
 
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  min-height: 100%;
+}
+
+body {
+  background-color: var(--page-bg);
+  background-image: var(--wallpaper, none);
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
+  color: var(--text);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
 }
