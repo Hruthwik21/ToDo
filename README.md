@@ -1,36 +1,84 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ToDo — Daily-Use Todo App
 
-## Getting Started
+A personal PWA built on a **100% free stack**: custom UI and wallpapers, unified calendar and tasks, reliable notifications, an AI planner with preview and approval, and visual progress (rings and a skill tree).
 
-First, run the development server:
+| Layer | Choice |
+|---|---|
+| Frontend + API | Next.js (App Router) + TypeScript on Vercel Hobby |
+| Database + Auth + Storage | Supabase (Postgres, Auth, Storage) |
+| Reminders / background jobs | Supabase `pg_cron` + Edge Function (no Redis — Postgres is the queue) |
+| Push notifications | Web Push (VAPID) + PWA service worker (Serwist) |
+| Live sync | Supabase Realtime (`postgres_changes`) + TanStack Query |
+| AI planner | Google Gemini (primary) → Groq (fallback) → Ollama (optional, private) |
+| Skill tree | React Flow + dagre |
+| Monitoring / uptime / backups | Sentry, Healthchecks.io, GitHub Actions `pg_dump` |
+
+## Setup (Phase 0)
+
+1. **Scaffold + install** (already done):
+
+   ```bash
+   npm install
+   ```
+
+2. **Supabase:** create a free project at supabase.com. Under *Database → Extensions*, enable **pg_cron**, **pg_net**, and **supabase_vault**. Then:
+
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <YOUR_REF>
+   npx supabase db push          # applies supabase/migrations/0001..0003
+   ```
+
+3. **Auth:** enable **Google OAuth** in Supabase (*Authentication → Providers*). Prefer it over email magic links — Supabase's built-in email sender is heavily rate-limited on the free plan. Set the redirect URL to your app URL.
+
+4. **Keys:**
+
+   ```bash
+   npx web-push generate-vapid-keys    # save public + private
+   cp .env.example .env.local          # fill in every value
+   ```
+
+   - Gemini key: aistudio.google.com (check your live limits at aistudio.google.com/rate-limit; set `GEMINI_MODEL` to a current **Flash** model from the docs — old model IDs return 404).
+   - Groq key: console.groq.com (fallback provider).
+
+5. **Edge Function secrets + deploy** (reminders):
+
+   ```bash
+   npx supabase secrets set VAPID_PUBLIC=... VAPID_PRIVATE=... VAPID_SUBJECT=mailto:you@example.com \
+     CRON_SECRET=<long-random-string> HEALTHCHECK_URL=<healthchecks.io ping url>
+   npx supabase functions deploy send-reminders --no-verify-jwt
+   ```
+
+   Then run the `cron.schedule` snippet from the plan (section 6.3) once in the SQL editor.
+
+6. **Vercel:** import the repo and add the variables from `.env.example`.
+
+7. **Free-plan reliability (section 10):** enable the repo's GitHub Actions (`keepalive`, `db-backup`), add the secrets they need, and create a Healthchecks.io check (period 1 min, grace 5 min). The free Supabase project **pauses after about a week of inactivity**, which silently stops reminders — the keep-alive workflow plus the Healthchecks alert are the defense.
+
+## Development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev    # http://localhost:3000
+npm run build  # production build
+npm run lint   # eslint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Project structure
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+src/app/            (app) routes + api route handlers + sw.ts (Serwist)
+src/components/     Ring, SkillTree, PlanPreview, GlassPanel, DeviceList, ...
+src/lib/            llm, planner, recurrence, outbox, push, install, device,
+                    realtime, wallpaper, wallpaperSync, supabase/{server,client}
+supabase/
+  migrations/       0001_init.sql  0002_claim.sql  0003_multidevice.sql
+  functions/        send-reminders/index.ts
+.github/workflows/  backup.yml  keepalive.yml
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Reliability rules baked into the database
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Dependency cycles are rejected by trigger (`prevent_cycle`).
+- A locked item cannot be completed except by the API/UI-level rules — enforced by `guard_item_update`.
+- Default reminders are resynced by trigger on every time/status change (`sync_default_reminder`), so a rescheduled task never fires an old reminder.
+- `claim_due_reminders` uses `FOR UPDATE SKIP LOCKED` + a 5-minute lease: reminders are delivered **at-least-once**, never twice, never lost.

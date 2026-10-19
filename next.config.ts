@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Cache Components is off: this app is fully dynamic (auth cookies + Supabase
+  // on every request), and the Serwist SW route uses `dynamic = 'force-static'`.
+  cacheComponents: false,
   turbopack: {
     rules: {
       "*.css": {
