@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 import { ensurePushSynced } from "@/lib/push";
 import { flush, setOnFlushed } from "@/lib/outbox";
 import { useRealtimeSync } from "@/lib/realtime";
+import { resetUserIdCache } from "@/lib/items";
 import { useProfile } from "@/lib/queries";
 import { applyWallpaper } from "@/lib/wallpaperSync";
 import Link from "next/link";
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     try {
       const supabase = createClient();
       await supabase.auth.signOut();
+      resetUserIdCache(); // next sign-in may be a different account
       router.push("/login");
       router.refresh();
     } finally {
