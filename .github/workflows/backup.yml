@@ -1,0 +1,47 @@
+name: backup
+
+# Weekly pg_dump of the Supabase database, committed to a `backup` branch as a safety net.
+# Required repository secrets: SUPABASE_DB_HOST, SUPABASE_DB_PASSWORD.
+on:
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install client and prepare branch
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          git fetch origin backup:backup 2>/dev/null || git branch backup
+          git checkout backup
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: pg_dump
+        env:
+          PGHOST: ${{ secrets.SUPABASE_DB_HOST }}
+          PGUSER: postgres
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PGDATABASE: postgres
+        run: |
+          mkdir -p backups
+          pg_dump --no-owner --no-privileges --clean --if-exists \
+            -f "backups/todo-$(date +%F).sql"
+
+      - name: Commit backup
+        run: |
+          git add backups
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "backup: weekly database dump $(date +%F)"
+            git push origin backup
+          fi
