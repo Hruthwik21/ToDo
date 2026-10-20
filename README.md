@@ -39,7 +39,7 @@ A personal PWA built on a **100% free stack**: custom UI and wallpapers, unified
    ```
 
    - Gemini key: aistudio.google.com (check your live limits at aistudio.google.com/rate-limit; set `GEMINI_MODEL` to a current **Flash** model from the docs — old model IDs return 404).
-   - Groq key: console.groq.com (fallback provider).
+   - Groq key: console.groq.com (fallback provider). Set `GROQ_MODEL=openai/gpt-oss-120b` (or another current model from console.groq.com/docs/models). If you ever add `reasoning_effort` to the API call, it must be `"low"`, `"medium"`, or `"high"` — `"none"` causes a validation error with gpt-oss-120b.
 
 5. **Edge Function secrets + deploy** (reminders):
 
