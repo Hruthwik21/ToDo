@@ -2,10 +2,13 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { ensurePushSynced } from "@/lib/push";
+import { flush, setOnFlushed } from "@/lib/outbox";
+import { useRealtimeSync } from "@/lib/realtime";
 import { useProfile } from "@/lib/queries";
 import { applyWallpaper } from "@/lib/wallpaperSync";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 const LINKS = [
@@ -21,10 +24,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
   const { data: profile } = useProfile();
+  const qc = useQueryClient();
+
+  useRealtimeSync(profile?.user_id);
 
   useEffect(() => {
     void ensurePushSynced();
-  }, []);
+    void flush(); // replay anything queued while offline
+    setOnFlushed(() => void qc.invalidateQueries());
+    return () => setOnFlushed(null);
+  }, [qc]);
 
   useEffect(() => {
     if (profile) void applyWallpaper(profile);

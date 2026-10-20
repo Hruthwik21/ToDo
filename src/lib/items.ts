@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { enqueue, isOffline } from "@/lib/outbox";
 import type { Dependency, Item, ItemKind, Project } from "@/lib/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -20,7 +21,14 @@ let cachedUserId: string | null = null;
 
 async function getUserId(): Promise<string> {
   if (cachedUserId) return cachedUserId;
-  const { data, error } = await createClient().auth.getUser();
+  const supabase = createClient();
+  // getSession reads the locally stored session (works offline); getUser hits the network.
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (sessionData.session) {
+    cachedUserId = sessionData.session.user.id;
+    return cachedUserId;
+  }
+  const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new Error("Not signed in");
   cachedUserId = data.user.id;
   return cachedUserId;
@@ -79,9 +87,14 @@ export function useCreateItem() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (draft: ItemDraftInput & { id: string }) => {
-      const supabase = createClient();
       const user_id = await getUserId();
-      const { error } = await supabase.from("items").upsert({ ...draft, user_id }, { onConflict: "id" });
+      const payload = { ...draft, user_id };
+      if (isOffline()) {
+        await enqueue({ type: "upsert", id: draft.id, payload });
+        return draft.id; // optimistic state stays; flushed on reconnect
+      }
+      const supabase = createClient();
+      const { error } = await supabase.from("items").upsert(payload, { onConflict: "id" });
       if (error) throw error;
       return draft.id;
     },
@@ -118,6 +131,10 @@ export function useUpdateItem() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: Partial<ItemDraftInput> }) => {
+      if (isOffline()) {
+        await enqueue({ type: "update", id, patch: patch as Record<string, unknown> });
+        return id;
+      }
       const supabase = createClient();
       const { error } = await supabase.from("items").update(patch).eq("id", id);
       if (error) throw error;
@@ -140,8 +157,13 @@ export function useToggleItem() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ item, done }: { item: Item; done: boolean }) => {
+      const status = done ? "DONE" : "TODO";
+      if (isOffline()) {
+        await enqueue({ type: "update", id: item.id, patch: { status } });
+        return item.id;
+      }
       const supabase = createClient();
-      const { error } = await supabase.from("items").update({ status: done ? "DONE" : "TODO" }).eq("id", item.id);
+      const { error } = await supabase.from("items").update({ status }).eq("id", item.id);
       if (error) throw error;
       return item.id;
     },
@@ -166,6 +188,10 @@ export function useDeleteItem() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
+      if (isOffline()) {
+        await enqueue({ type: "delete", id });
+        return id;
+      }
       const { error } = await createClient().from("items").delete().eq("id", id);
       if (error) throw error;
       return id;
