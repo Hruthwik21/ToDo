@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
-import type { Item, ItemKind } from "@/lib/types";
+import type { Dependency, Item, ItemKind, Project } from "@/lib/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -39,6 +39,34 @@ async function fetchItems(): Promise<Item[]> {
 
 export function useItems() {
   return useQuery({ queryKey: ["items"], queryFn: fetchItems });
+}
+
+async function fetchDependencies(): Promise<Dependency[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase.from("dependencies").select("*");
+  if (error) throw error;
+  return data as Dependency[];
+}
+
+export function useDependencies() {
+  return useQuery({ queryKey: ["dependencies"], queryFn: fetchDependencies });
+}
+
+async function fetchProjects(): Promise<Project[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase.from("projects").select("*").order("created_at", { ascending: false });
+  if (error) throw error;
+  return data as Project[];
+}
+
+export function useProjects() {
+  return useQuery({ queryKey: ["projects"], queryFn: fetchProjects });
+}
+
+export function useProject(projectId: string) {
+  const projects = useProjects();
+  const project = projects.data?.find((p) => p.id === projectId) ?? null;
+  return { ...projects, data: project };
 }
 
 function patchItems(qc: ReturnType<typeof useQueryClient>, id: string, patch: Partial<Item>) {
