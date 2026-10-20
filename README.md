@@ -53,7 +53,12 @@ A personal PWA built on a **100% free stack**: custom UI and wallpapers, unified
 
 6. **Vercel:** import the repo and add the variables from `.env.example`.
 
-7. **Free-plan reliability (section 10):** enable the repo's GitHub Actions (`keepalive`, `db-backup`), add the secrets they need, and create a Healthchecks.io check (period 1 min, grace 5 min). The free Supabase project **pauses after about a week of inactivity**, which silently stops reminders — the keep-alive workflow plus the Healthchecks alert are the defense.
+7. **Free-plan reliability (section 10):** enable the repo's GitHub Actions (`keepalive`, `backup`), add the secrets they need, and create a Healthchecks.io check (period 1 min, grace 5 min). The free Supabase project **pauses after about a week of inactivity**, which silently stops reminders — the keep-alive workflow plus the Healthchecks alert are the defense.
+
+   - `keepalive` secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
+   - `backup` secrets: `SUPABASE_DB_HOST` (`db.<ref>.supabase.co`), `SUPABASE_DB_PASSWORD` — dumps land on the `backup` branch weekly
+
+8. **Health checks:** `GET /api/health/llm` reports which AI providers are configured (add `?ping=1` for a live one-token call that catches retired model names).
 
 ## Development
 
@@ -82,3 +87,8 @@ supabase/
 - A locked item cannot be completed except by the API/UI-level rules — enforced by `guard_item_update`.
 - Default reminders are resynced by trigger on every time/status change (`sync_default_reminder`), so a rescheduled task never fires an old reminder.
 - `claim_due_reminders` uses `FOR UPDATE SKIP LOCKED` + a 5-minute lease: reminders are delivered **at-least-once**, never twice, never lost.
+
+## Offline & multi-device
+
+- Every authenticated view subscribes to Supabase Realtime and refetches (debounced) when a row changes anywhere — complete a task on your phone and the desktop updates.
+- While offline, creates/edits/toggles queue in IndexedDB (`src/lib/outbox.ts`) with client-generated UUIDs; on reconnect they replay as upserts, so nothing is duplicated and last write wins. Permanent failures go to a dead-letter log instead of blocking the queue.
