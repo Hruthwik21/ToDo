@@ -1,5 +1,6 @@
 "use client";
 
+import { DeviceList } from "@/components/DeviceList";
 import { NotificationSettings } from "@/components/NotificationSettings";
 import { WallpaperSettings } from "@/components/WallpaperSettings";
 import { useProfile } from "@/lib/queries";
@@ -23,6 +24,13 @@ export default function SettingsPage() {
           Notifications
         </h2>
         <NotificationSettings />
+      </section>
+
+      <section className="glass space-y-4 p-5">
+        <h2 className="text-sm font-semibold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+          Devices
+        </h2>
+        <DeviceList />
       </section>
 
       <section className="glass space-y-4 p-5">
