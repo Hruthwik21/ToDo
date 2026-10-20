@@ -1,6 +1,7 @@
 "use client";
 
 import { NotificationSettings } from "@/components/NotificationSettings";
+import { WallpaperSettings } from "@/components/WallpaperSettings";
 import { useProfile } from "@/lib/queries";
 
 export default function SettingsPage() {
@@ -9,6 +10,13 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+
+      <section className="glass space-y-4 p-5">
+        <h2 className="text-sm font-semibold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+          Appearance
+        </h2>
+        <WallpaperSettings />
+      </section>
 
       <section className="glass space-y-4 p-5">
         <h2 className="text-sm font-semibold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>

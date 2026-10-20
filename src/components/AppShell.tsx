@@ -2,6 +2,8 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { ensurePushSynced } from "@/lib/push";
+import { useProfile } from "@/lib/queries";
+import { applyWallpaper } from "@/lib/wallpaperSync";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -18,10 +20,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
+  const { data: profile } = useProfile();
 
   useEffect(() => {
     void ensurePushSynced();
   }, []);
+
+  useEffect(() => {
+    if (profile) void applyWallpaper(profile);
+  }, [profile?.wallpaper_path, profile?.wallpaper_tone, profile]);
 
   async function signOut() {
     setSigningOut(true);
