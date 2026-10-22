@@ -9,6 +9,7 @@ import { useItemDialog, useItems, useToggleItem } from "@/lib/items";
 import { useProfile } from "@/lib/queries";
 import { expandRecurrence } from "@/lib/recurrence";
 import type { Item } from "@/lib/types";
+import { useMounted } from "@/lib/useMounted";
 
 type View = "month" | "week" | "day";
 
@@ -56,20 +57,23 @@ function daysForView(view: View, cursorKey: string): string[] {
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function CalendarPage() {
+  const mounted = useMounted();
   const { data: profile } = useProfile();
   const { data: items = [] } = useItems();
   const toggle = useToggleItem();
   const dialog = useItemDialog();
   const [view, setView] = useState<View>("month");
-  const [cursorKey, setCursorKey] = useState(() => dateToKey(new Date()));
+  // null = follow "today"; a string = user has navigated to a specific day
+  const [cursorOverride, setCursorOverride] = useState<string | null>(null);
 
   const tz = profile?.timezone ?? "UTC";
-  const todayKey = localDateKey(new Date().toISOString(), tz) || dateToKey(new Date());
-  const anchorKey = cursorKey || todayKey;
-  const days = useMemo(() => daysForView(view, anchorKey), [view, anchorKey]);
+  const todayKey = mounted ? localDateKey(new Date().toISOString(), tz) || dateToKey(new Date()) : "";
+  const anchorKey = cursorOverride ?? todayKey;
+  const days = useMemo(() => (anchorKey ? daysForView(view, anchorKey) : []), [view, anchorKey]);
 
   const byDay = useMemo(() => {
     const map = new Map<string, Occurrence[]>();
+    if (days.length === 0) return map;
     const from = keyToDate(days[0]);
     const to = new Date(keyToDate(days[days.length - 1]).getTime() + 86_400_000);
 
@@ -161,11 +165,18 @@ export default function CalendarPage() {
 
   return (
     <div className="space-y-5">
+      {!anchorKey && (
+        <div className="glass flex min-h-[300px] items-center justify-center text-sm" style={{ color: "var(--text-muted)" }}>
+          Loading calendar…
+        </div>
+      )}
+      {anchorKey && (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setCursorKey(todayKey)}
+            onClick={() => setCursorOverride(null)}
             className="rounded-lg border px-3 py-1.5 text-sm"
             style={{ borderColor: "var(--glass-border)", color: "var(--text-muted)" }}
           >
@@ -173,7 +184,7 @@ export default function CalendarPage() {
           </button>
           <div className="flex overflow-hidden rounded-lg border" style={{ borderColor: "var(--glass-border)" }}>
             <button
-              onClick={() => setCursorKey((k) => shiftKey(k, view, -1))}
+              onClick={() => setCursorOverride((k) => shiftKey(k ?? todayKey, view, -1))}
               className="px-3 py-1.5 text-sm"
               style={{ color: "var(--text-muted)" }}
               aria-label="Previous"
@@ -181,7 +192,7 @@ export default function CalendarPage() {
               ←
             </button>
             <button
-              onClick={() => setCursorKey((k) => shiftKey(k, view, 1))}
+              onClick={() => setCursorOverride((k) => shiftKey(k ?? todayKey, view, 1))}
               className="px-3 py-1.5 text-sm"
               style={{ color: "var(--text-muted)" }}
               aria-label="Next"
@@ -238,12 +249,12 @@ export default function CalendarPage() {
                   role="button"
                   tabIndex={0}
                   onClick={() => {
-                    setCursorKey(key);
+                    setCursorOverride(key);
                     dialog.create({ date: key });
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
-                      setCursorKey(key);
+                      setCursorOverride(key);
                       dialog.create({ date: key });
                     }
                   }}
@@ -292,7 +303,7 @@ export default function CalendarPage() {
                   <button
                     onClick={() => {
                       setView("day");
-                      setCursorKey(key);
+                      setCursorOverride(key);
                     }}
                     className="text-xs font-medium"
                     style={{ color: "var(--text-muted)" }}
@@ -369,6 +380,8 @@ export default function CalendarPage() {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
 
       <ItemDialog open={dialog.open} item={dialog.editing} defaults={dialog.defaults} onClose={dialog.close} />

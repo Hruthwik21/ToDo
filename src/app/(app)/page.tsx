@@ -1,15 +1,18 @@
 "use client";
 
+import ClientTime from "@/components/ClientTime";
 import { ItemDialog } from "@/components/ItemDialog";
 import { Ring } from "@/components/Ring";
 import { localDateKey } from "@/lib/datetime";
 import { useItemDialog, useItems, useProjects, useToggleItem } from "@/lib/items";
 import { projectProgress } from "@/lib/progress";
 import { useProfile } from "@/lib/queries";
+import { useMounted } from "@/lib/useMounted";
 import Link from "next/link";
 import { useMemo } from "react";
 
 export default function TodayPage() {
+  const mounted = useMounted();
   const { data: profile } = useProfile();
   const { data: items = [] } = useItems();
   const { data: projects = [] } = useProjects();
@@ -17,14 +20,14 @@ export default function TodayPage() {
   const dialog = useItemDialog();
 
   const tz = profile?.timezone ?? "UTC";
-  const todayKey = localDateKey(new Date().toISOString(), tz) || "";
+  const todayKey = mounted ? localDateKey(new Date().toISOString(), tz) || "" : "";
 
   const todays = useMemo(() => items.filter((i) => localDateKey(i.start_at ?? i.due_at, tz) === todayKey), [items, tz, todayKey]);
   const todaysDone = todays.filter((i) => i.status === "DONE");
   const openToday = todays.filter((i) => i.status === "TODO");
   const ringValue = todays.length ? todaysDone.length / todays.length : 0;
 
-  const hour = Number(new Date().getHours());
+  const hour = mounted ? new Date().getHours() : 12;
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   return (
@@ -33,7 +36,7 @@ export default function TodayPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{greeting}</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
-            {new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+            <ClientTime value={mounted ? new Date() : null} options={{ weekday: "long", month: "long", day: "numeric" }} />
           </p>
           <div className="mt-4 flex items-center gap-3">
             <button
