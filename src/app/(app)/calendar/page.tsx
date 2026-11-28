@@ -113,14 +113,26 @@ export default function CalendarPage() {
       }
       if (item.rrule) {
         let occs: Date[] = [];
+        let ok = true;
         try {
           occs = expandRecurrence(item.rrule, new Date(anchor), tz, from, to);
         } catch {
-          occs = [];
+          ok = false;
         }
-        for (const at of occs) {
-          const dayKey = localDateKey(at.toISOString(), tz);
-          push(dayKey, { item, dayKey, at });
+        if (!ok || occs.length === 0) {
+          // Invalid rrule or no occurrences in range: fall back to a single
+          // occurrence on the item's anchor date so the task isn't lost.
+          const key = localDateKey(anchor, tz);
+          push(key, {
+            item,
+            dayKey: key,
+            at: item.start_at && !item.all_day ? new Date(item.start_at) : null,
+          });
+        } else {
+          for (const at of occs) {
+            const dayKey = localDateKey(at.toISOString(), tz);
+            push(dayKey, { item, dayKey, at });
+          }
         }
       } else {
         const key = localDateKey(anchor, tz);
