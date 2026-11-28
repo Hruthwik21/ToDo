@@ -167,7 +167,7 @@ export default function CalendarPage() {
 
   function renderOccurrence(occ: Occurrence, compact: boolean) {
     const { item } = occ;
-    const done = item.status === "DONE" || (item.rrule && completedSet.has(`${item.id}-${occ.dayKey}`));
+    const done = !!(item.status === "DONE" || (item.rrule && completedSet.has(`${item.id}-${occ.dayKey}`)));
     const time = occTime(occ);
     return (
       <div
