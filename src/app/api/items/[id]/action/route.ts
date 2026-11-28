@@ -50,7 +50,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             end_at: nextEnd,
             due_at: nextDue,
             all_day: item.all_day,
-            rrule: item.rrule,
+            rrule: null,
           });
         }
       } catch {
