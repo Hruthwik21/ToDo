@@ -2,12 +2,14 @@
 
 import { ItemDialog } from "@/components/ItemDialog";
 import { formatInTimeZone } from "date-fns-tz";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { createClient } from "@/lib/supabase/client";
 import { localDateKey } from "@/lib/datetime";
 import { useItemDialog, useItems, useToggleItem } from "@/lib/items";
 import { useProfile } from "@/lib/queries";
 import { expandRecurrence } from "@/lib/recurrence";
+import { useQuery } from "@tanstack/react-query";
 import type { Item } from "@/lib/types";
 import { useMounted } from "@/lib/useMounted";
 
@@ -62,6 +64,26 @@ export default function CalendarPage() {
   const { data: items = [] } = useItems();
   const toggle = useToggleItem();
   const dialog = useItemDialog();
+
+  // Per-occurrence completion tracking for recurring items.
+  const { data: completions = [] } = useQuery({
+    queryKey: ["item_completions"],
+    queryFn: async () => {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("item_completions")
+        .select("item_id, day_key");
+      if (error) throw error;
+      return data as Array<{ item_id: string; day_key: string }>;
+    },
+  });
+
+  const [completedSet, setCompletedSet] = useState<Set<string>>(() =>
+    new Set(completions.map((c) => `${c.item_id}-${c.day_key}`)),
+  );
+  useEffect(() => {
+    setCompletedSet(new Set(completions.map((c) => `${c.item_id}-${c.day_key}`)));
+  }, [completions]);
   const [view, setView] = useState<View>("month");
   // null = follow "today"; a string = user has navigated to a specific day
   const [cursorOverride, setCursorOverride] = useState<string | null>(null);
@@ -96,7 +118,10 @@ export default function CalendarPage() {
         } catch {
           occs = [];
         }
-        for (const at of occs) push(localDateKey(at.toISOString(), tz), { item, dayKey: "", at });
+        for (const at of occs) {
+          const dayKey = localDateKey(at.toISOString(), tz);
+          push(dayKey, { item, dayKey, at });
+        }
       } else {
         const key = localDateKey(anchor, tz);
         push(key, { item, dayKey: key, at: item.start_at && !item.all_day ? new Date(item.start_at) : null });
@@ -130,7 +155,7 @@ export default function CalendarPage() {
 
   function renderOccurrence(occ: Occurrence, compact: boolean) {
     const { item } = occ;
-    const done = item.status === "DONE";
+    const done = item.status === "DONE" || (item.rrule && completedSet.has(`${item.id}-${occ.dayKey}`));
     const time = occTime(occ);
     return (
       <div
@@ -144,7 +169,37 @@ export default function CalendarPage() {
         <input
           type="checkbox"
           checked={done}
-          onChange={(e) => toggle.mutate({ item, done: e.target.checked })}
+          onChange={(e) => {
+            const desired = e.target.checked;
+            const key = `${item.id}-${occ.dayKey}`;
+            if (item.rrule && occ.dayKey) {
+              // Per-occurrence toggle for recurring items (optimistic)
+              setCompletedSet((prev) => {
+                const next = new Set(prev);
+                if (desired) next.add(key);
+                else next.delete(key);
+                return next;
+              });
+              void fetch(`/api/items/${item.id}/toggle-occurrence`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ dayKey: occ.dayKey, done: desired }),
+              }).then(async (res) => {
+                if (!res.ok) {
+                  setCompletedSet((prev) => {
+                    const next = new Set(prev);
+                    if (desired) next.delete(key);
+                    else next.add(key);
+                    return next;
+                  });
+                  const text = await res.text().catch(() => "");
+                  alert(`Could not update occurrence: ${text}`);
+                }
+              });
+            } else {
+              toggle.mutate({ item, done: desired });
+            }
+          }}
           className="mt-0.5 h-3 w-3 shrink-0"
           aria-label={`Mark ${item.title} ${done ? "not done" : "done"}`}
           onClick={(e) => e.stopPropagation()}
